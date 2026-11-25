@@ -118,10 +118,20 @@ async def publish_post(post: ScheduledPost) -> None:
         raise PublishError("Connected account needs to be reconnected (token invalid)")
 
     if post.platform in (Platform.instagram_post, Platform.instagram_reel):
-        raise PublishError(
-            "Instagram-only publishing isn't supported - connect a Facebook Page post and "
-            "use the 'also post to Instagram' option instead"
-        )
+        # Instagram only: published through the Instagram professional
+        # account linked to the connected Facebook Page (same Graph API flow
+        # as the cross-post, but here a failure fails the post).
+        instagram_post_id, instagram_error = await _publish_to_instagram(post, account)
+        if instagram_error:
+            raise PublishError(f"Instagram: {instagram_error}")
+        post.status = PostStatus.published
+        post.published_at = datetime.now(timezone.utc)
+        post.external_post_id = instagram_post_id
+        post.instagram_post_id = instagram_post_id
+        post.instagram_error = None
+        logger.info("Published post %s to Instagram @%s (%s)", post.id, account.instagram_username, instagram_post_id)
+        await post.save()
+        return
 
     external_post_id = await _publish_to_facebook(post, account)
 
