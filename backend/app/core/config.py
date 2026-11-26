@@ -41,15 +41,16 @@ class Settings(BaseSettings):
 
     # Permissions requested on the Facebook OAuth dialog - without this,
     # Facebook shows "This app needs at least one supported permission".
-    # Meta renamed the Instagram scopes (instagram_basic ->
-    # instagram_business_basic, instagram_content_publish ->
-    # instagram_business_content_publish) - must match whatever the App
-    # Review permissions list in the Meta dashboard actually has configured,
-    # or the OAuth dialog silently drops the unrecognized ones.
+    # This app uses *Facebook Login* and reaches Instagram through the Page's
+    # linked instagram_business_account, so it needs the Facebook Login
+    # Instagram scopes: instagram_basic + instagram_content_publish.
+    # The instagram_business_* scopes belong to the separate "Instagram API
+    # with Instagram Login" flow and Facebook rejects them here
+    # ("Invalid Scopes: instagram_business_basic, ...").
     fb_oauth_scopes: str = (
         "pages_show_list,pages_read_engagement,pages_manage_posts,"
-        "pages_manage_metadata,instagram_business_basic,"
-        "instagram_business_content_publish,business_management"
+        "pages_manage_metadata,instagram_basic,"
+        "instagram_content_publish,business_management"
     )
 
     config_id: int | None = None
