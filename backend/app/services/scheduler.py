@@ -198,6 +198,41 @@ async def poll_due_posts() -> None:
             await post.save()
 
 
+async def poll_instagram_retries() -> None:
+    """Retries the Instagram cross-post of already-published Facebook posts
+    the user hit Retry on."""
+    pending = await ScheduledPost.find(
+        ScheduledPost.status == PostStatus.published,
+        ScheduledPost.instagram_retry_pending == True,  # noqa: E712
+    ).to_list()
+
+    for post in pending:
+        # Atomic claim, so overlapping runs never cross-post twice.
+        claim = await ScheduledPost.find_one(
+            ScheduledPost.id == post.id,
+            ScheduledPost.instagram_retry_pending == True,  # noqa: E712
+        ).update(Set({ScheduledPost.instagram_retry_pending: False}))
+        if claim.modified_count == 0:
+            continue
+        post.instagram_retry_pending = False
+
+        account = await SocialAccount.get(post.social_account_id) if post.social_account_id else None
+        if not account or account.user_id != post.user_id:
+            post.instagram_error = "The connected account for this post no longer exists"
+        elif account.status != ConnectionStatus.active:
+            post.instagram_error = "Connected account needs to be reconnected (token invalid)"
+        else:
+            try:
+                post.instagram_post_id, post.instagram_error = await _publish_to_instagram(post, account)
+            except Exception as exc:
+                post.instagram_error = str(exc)[:500]
+        if post.instagram_error:
+            logger.warning("Instagram retry failed for post %s: %s", post.id, post.instagram_error)
+        else:
+            logger.info("Instagram retry published post %s (%s)", post.id, post.instagram_post_id)
+        await post.save()
+
+
 def _reel_sources_on_this_machine(post: ScheduledPost) -> bool:
     """Local dev and production can share one database while each keeps
     uploads on its own disk, so each must only render reels whose files it
@@ -346,6 +381,7 @@ async def poll_pending_reels() -> None:
 
 def start_scheduler() -> None:
     scheduler.add_job(poll_due_posts, "interval", seconds=60, id="poll_due_posts")
+    scheduler.add_job(poll_instagram_retries, "interval", seconds=60, id="poll_instagram_retries")
     scheduler.add_job(poll_pending_reels, "interval", seconds=15, id="poll_pending_reels")
     scheduler.add_job(refresh_due_accounts, "interval", hours=24, id="refresh_social_tokens")
     scheduler.start()

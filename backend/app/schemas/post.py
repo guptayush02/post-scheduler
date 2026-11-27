@@ -67,6 +67,7 @@ class PostResponse(BaseModel):
     error_message: str | None
     instagram_post_id: str | None
     instagram_error: str | None
+    instagram_retry_pending: bool = False
     created_at: UtcDatetime
     updated_at: UtcDatetime
 

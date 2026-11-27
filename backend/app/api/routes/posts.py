@@ -209,6 +209,7 @@ def _post_response(post: ScheduledPost, account_name: str | None) -> PostRespons
         error_message=post.error_message,
         instagram_post_id=post.instagram_post_id,
         instagram_error=post.instagram_error,
+        instagram_retry_pending=post.instagram_retry_pending,
         created_at=post.created_at,
         updated_at=post.updated_at,
     )
@@ -367,19 +368,30 @@ async def schedule_draft_post(
 @router.post("/{post_id}/retry", response_model=PostResponse)
 async def retry_failed_post(post_id: str, current_user: User = Depends(get_current_user)):
     """Puts a post that failed to publish back in the queue to go out right
-    away - the scheduler picks it up on its next pass (within a minute)."""
+    away - the scheduler picks it up on its next pass (within a minute).
+    For a published Facebook post whose Instagram cross-post failed, only
+    the Instagram part is retried."""
     post = await _get_owned_post(post_id, current_user)
+    now = datetime.now(timezone.utc)
 
-    if post.status != PostStatus.failed:
+    if post.status == PostStatus.failed:
+        post.status = PostStatus.scheduled
+        post.scheduled_at = now
+        post.error_message = None
+    elif (
+        post.status == PostStatus.published
+        and post.also_post_to_instagram
+        and post.instagram_error
+        and not post.instagram_post_id
+    ):
+        post.instagram_error = None
+        post.instagram_retry_pending = True
+    else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Only posts that failed to publish can be retried",
         )
 
-    now = datetime.now(timezone.utc)
-    post.status = PostStatus.scheduled
-    post.scheduled_at = now
-    post.error_message = None
     post.updated_at = now
     await post.save()
     return _post_response(post, await _account_name(post))

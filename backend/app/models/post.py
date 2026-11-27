@@ -127,6 +127,9 @@ class ScheduledPost(Document):
     # Instagram media container left over from a timed-out attempt; a retry
     # publishes it instead of uploading the video again.
     instagram_container_id: str | None = None
+    # Set by the Retry button on a published post whose Instagram cross-post
+    # failed; the scheduler then retries just the Instagram part.
+    instagram_retry_pending: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

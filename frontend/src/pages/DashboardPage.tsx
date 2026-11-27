@@ -139,7 +139,9 @@ export default function DashboardPage() {
                     <span className="text-red-600">Instagram: {post.instagram_error}</span>
                   )}
                   {!post.instagram_post_id && !post.instagram_error && (
-                    <span className="text-gray-500">Instagram: pending</span>
+                    <span className="text-gray-500">
+                      Instagram: {post.instagram_retry_pending ? 'retrying…' : 'pending'}
+                    </span>
                   )}
                 </p>
               )}
@@ -150,13 +152,18 @@ export default function DashboardPage() {
               {post.status}
             </span>
             <div className="flex flex-none gap-3 text-sm">
-              {post.status === 'failed' && (
+              {(post.status === 'failed' ||
+                (post.status === 'published' && post.instagram_error && !post.instagram_post_id)) && (
                 <button
                   onClick={() => onRetry(post.id)}
                   disabled={retrying === post.id}
                   className="font-medium text-amber-700 hover:underline disabled:opacity-50"
                 >
-                  {retrying === post.id ? 'Retrying…' : 'Retry'}
+                  {retrying === post.id
+                    ? 'Retrying…'
+                    : post.status === 'published'
+                      ? 'Retry Instagram'
+                      : 'Retry'}
                 </button>
               )}
               <Link to={`/posts/${post.id}/preview`} className="text-gray-600 hover:underline">

@@ -292,6 +292,7 @@ export interface Post {
   error_message: string | null
   instagram_post_id: string | null
   instagram_error: string | null
+  instagram_retry_pending?: boolean
   created_at: string
   updated_at: string
 }
