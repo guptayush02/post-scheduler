@@ -28,6 +28,7 @@ import TextLayerEditor from '../components/TextLayerEditor'
 import CtaEditor from '../components/CtaEditor'
 import VoiceRecorder from '../components/VoiceRecorder'
 import MusicBrowser from '../components/MusicBrowser'
+import SlideCarousel from '../components/SlideCarousel'
 
 const MIN_IMAGE_SECONDS = 1 // must match reel_generator.py
 const MAX_IMAGE_SECONDS = 60 // must match reel_generator.py
@@ -625,8 +626,13 @@ function ReelEditor({
       <div className="space-y-4">
         <h1 className="text-xl font-semibold text-gray-900">Post preview</h1>
 
-        {post.media_url && post.media_type === 'image' && (
-          <img src={post.media_url} alt="" className="max-h-[420px] rounded-md bg-gray-100 object-contain" />
+        {post.media_urls && post.media_urls.length > 1 ? (
+          <SlideCarousel urls={post.media_urls} />
+        ) : (
+          post.media_url &&
+          post.media_type === 'image' && (
+            <img src={post.media_url} alt="" className="max-h-[420px] rounded-md bg-gray-100 object-contain" />
+          )
         )}
         {post.media_url && post.media_type === 'video' && (
           <div>

@@ -163,6 +163,7 @@ def _post_response(post: ScheduledPost, account_name: str | None) -> PostRespons
         caption=post.caption,
         media_path=post.media_path,
         media_url=media_url_path(post.media_path) if post.media_path else None,
+        media_urls=[media_url_path(p) for p in post.media_paths] if post.media_paths else None,
         media_type=post.media_type,
         reel_source_images=post.reel_source_images,
         reel_source_image_urls=(

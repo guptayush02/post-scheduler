@@ -24,6 +24,7 @@ class PostResponse(BaseModel):
     media_path: str | None
     media_url: str | None
     media_type: MediaType | None
+    media_urls: list[str] | None = None
     reel_source_images: list[str] | None
     reel_source_image_urls: list[str] | None
     reel_target_seconds: float

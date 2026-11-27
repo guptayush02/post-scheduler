@@ -37,6 +37,10 @@ class ScheduledPost(Document):
     caption: str
     media_path: str | None = None
     media_type: MediaType | None = None
+    # Carousel: 2-10 images published in this order (Facebook multi-photo
+    # post / Instagram CAROUSEL). When set it takes precedence over
+    # media_path, which then just holds the first slide (for previews).
+    media_paths: list[str] | None = None
     # Ordered reel segments - still images and/or video clips (uploads or
     # AI footage), despite the name.
     reel_source_images: list[str] | None = None

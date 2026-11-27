@@ -146,6 +146,28 @@ async def publish_page_photo(page_id: str, page_token: str, caption: str, file_p
     )
 
 
+async def publish_page_photos(page_id: str, page_token: str, caption: str, file_paths: list[str]) -> dict:
+    """Multi-photo feed post: same unpublished-upload-then-attach flow as
+    publish_page_photo, with every image attached (in order) to one post."""
+    ids = []
+    for file_path in file_paths:
+        photo = await _post_multipart(
+            f"{page_id}/photos",
+            {"published": "false", "access_token": page_token},
+            file_path,
+            "source",
+        )
+        ids.append(photo["id"])
+    return await _post_form(
+        f"{page_id}/feed",
+        {
+            "message": caption,
+            "attached_media": json.dumps([{"media_fbid": i} for i in ids]),
+            "access_token": page_token,
+        },
+    )
+
+
 async def publish_page_video(page_id: str, page_token: str, description: str, file_path: str) -> dict:
     """Direct-upload a local video file as a Page video post. Returns {id}."""
     return await _post_multipart(
@@ -201,4 +223,42 @@ async def publish_to_instagram(
         raise FacebookAPIError("Timed out waiting for Instagram to finish processing the media")
 
     result = await publish_instagram_container(ig_user_id, ig_token, creation_id)
+    return result.get("id", "")
+
+
+async def _wait_for_container(creation_id: str, ig_token: str) -> None:
+    for _ in range(INSTAGRAM_CONTAINER_MAX_POLLS):
+        status_code = await get_container_status(creation_id, ig_token)
+        if status_code == "FINISHED":
+            return
+        if status_code in ("ERROR", "EXPIRED"):
+            raise FacebookAPIError(f"Instagram media processing failed ({status_code})")
+        await asyncio.sleep(INSTAGRAM_CONTAINER_POLL_INTERVAL_SECONDS)
+    raise FacebookAPIError("Timed out waiting for Instagram to finish processing the media")
+
+
+async def publish_carousel_to_instagram(
+    ig_user_id: str, ig_token: str, caption: str, media_urls: list[str]
+) -> str:
+    """Image carousel: one item container per image, then a CAROUSEL
+    container with them as children -> poll -> publish. Returns the media id."""
+    children = []
+    for media_url in media_urls:
+        item = await _post_form(
+            f"{ig_user_id}/media",
+            {"image_url": media_url, "is_carousel_item": "true", "access_token": ig_token},
+        )
+        await _wait_for_container(item["id"], ig_token)
+        children.append(item["id"])
+    carousel = await _post_form(
+        f"{ig_user_id}/media",
+        {
+            "media_type": "CAROUSEL",
+            "children": ",".join(children),
+            "caption": caption,
+            "access_token": ig_token,
+        },
+    )
+    await _wait_for_container(carousel["id"], ig_token)
+    result = await publish_instagram_container(ig_user_id, ig_token, carousel["id"])
     return result.get("id", "")

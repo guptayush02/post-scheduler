@@ -45,7 +45,11 @@ async def _publish_to_facebook(post: ScheduledPost, account: SocialAccount) -> s
     caption = _caption_for_publish(post)
 
     try:
-        if post.media_type == MediaType.image and post.media_path:
+        if post.media_paths:
+            result = await facebook.publish_page_photos(
+                account.fb_page_id, page_token, caption, post.media_paths
+            )
+        elif post.media_type == MediaType.image and post.media_path:
             result = await facebook.publish_page_photo(
                 account.fb_page_id, page_token, caption, post.media_path
             )
@@ -79,10 +83,19 @@ async def _publish_to_instagram(post: ScheduledPost, account: SocialAccount) -> 
     if not settings.public_base_url:
         return None, "Public media URL not configured yet (set PUBLIC_BASE_URL, e.g. an ngrok URL)"
 
-    media_url = f"{settings.public_base_url.rstrip('/')}{media_url_path(post.media_path)}"
+    base_url = settings.public_base_url.rstrip('/')
+    media_url = f"{base_url}{media_url_path(post.media_path)}"
     page_token = decrypt_token(account.page_access_token_encrypted)
 
     try:
+        if post.media_paths:
+            media_id = await facebook.publish_carousel_to_instagram(
+                account.instagram_business_account_id,
+                page_token,
+                _caption_for_publish(post),
+                [f"{base_url}{media_url_path(p)}" for p in post.media_paths],
+            )
+            return media_id, None
         media_id = await facebook.publish_to_instagram(
             account.instagram_business_account_id,
             page_token,

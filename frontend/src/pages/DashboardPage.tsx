@@ -84,11 +84,14 @@ export default function DashboardPage() {
         {posts.map((post) => (
           <li key={post.id} className="flex items-center gap-4 py-4">
             {post.media_url && post.media_type === 'image' && (
-              <img
-                src={post.media_url}
-                alt=""
-                className="h-16 w-16 flex-none rounded object-cover"
-              />
+              <div className="relative h-16 w-16 flex-none">
+                <img src={post.media_url} alt="" className="h-16 w-16 rounded object-cover" />
+                {post.media_urls && post.media_urls.length > 1 && (
+                  <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[10px] font-semibold text-white">
+                    1/{post.media_urls.length}
+                  </span>
+                )}
+              </div>
             )}
             {post.media_url && post.media_type === 'video' && (
               <video src={post.media_url} className="h-16 w-16 flex-none rounded object-cover" />

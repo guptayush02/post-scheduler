@@ -247,6 +247,8 @@ export interface Post {
   caption: string
   media_path: string | null
   media_url: string | null
+  // Carousel slides, in order (media_url is then just the first one).
+  media_urls?: string[] | null
   media_type: MediaType | null
   reel_source_images: string[] | null
   reel_source_image_urls: string[] | null
