@@ -9,12 +9,19 @@ from app.core.config import settings
 
 INSTAGRAM_CONTAINER_POLL_INTERVAL_SECONDS = 2
 INSTAGRAM_CONTAINER_MAX_POLLS = 30
+# Reels are transcoded by Instagram before they can be published, which
+# routinely takes several minutes - far longer than an image.
+INSTAGRAM_VIDEO_POLL_INTERVAL_SECONDS = 5
+INSTAGRAM_VIDEO_MAX_POLLS = 120  # 10 minutes
 
 
 class FacebookAPIError(Exception):
-    def __init__(self, message: str, code: int | None = None):
+    def __init__(self, message: str, code: int | None = None, creation_id: str | None = None):
         super().__init__(message)
         self.code = code
+        # Set when Instagram accepted the media but we gave up waiting on
+        # it, so a retry can publish that container instead of re-uploading.
+        self.creation_id = creation_id
 
     @property
     def is_auth_error(self) -> bool:
@@ -207,34 +214,58 @@ async def publish_instagram_container(ig_user_id: str, ig_token: str, creation_i
 
 
 async def publish_to_instagram(
-    ig_user_id: str, ig_token: str, caption: str, media_url: str, is_video: bool
+    ig_user_id: str,
+    ig_token: str,
+    caption: str,
+    media_url: str,
+    is_video: bool,
+    existing_creation_id: str | None = None,
 ) -> str:
-    """Full create-container -> poll -> publish flow. Returns the published media id."""
-    creation_id = await create_instagram_container(ig_user_id, ig_token, caption, media_url, is_video)
+    """Full create-container -> poll -> publish flow. Returns the published media id.
 
-    for _ in range(INSTAGRAM_CONTAINER_MAX_POLLS):
-        status_code = await get_container_status(creation_id, ig_token)
-        if status_code == "FINISHED":
-            break
-        if status_code in ("ERROR", "EXPIRED"):
-            raise FacebookAPIError(f"Instagram media processing failed ({status_code})")
-        await asyncio.sleep(INSTAGRAM_CONTAINER_POLL_INTERVAL_SECONDS)
+    existing_creation_id: a container from an earlier attempt that timed out
+    while Instagram was still processing it - reused if it's still usable.
+    """
+    creation_id = None
+    if existing_creation_id:
+        try:
+            status_code = await get_container_status(existing_creation_id, ig_token)
+        except FacebookAPIError:
+            status_code = "UNKNOWN"
+        if status_code == "PUBLISHED":
+            raise FacebookAPIError("This media was already published to Instagram")
+        if status_code in ("FINISHED", "IN_PROGRESS"):
+            creation_id = existing_creation_id
+    if not creation_id:
+        creation_id = await create_instagram_container(ig_user_id, ig_token, caption, media_url, is_video)
+
+    if is_video:
+        await _wait_for_container(
+            creation_id, ig_token, INSTAGRAM_VIDEO_MAX_POLLS, INSTAGRAM_VIDEO_POLL_INTERVAL_SECONDS
+        )
     else:
-        raise FacebookAPIError("Timed out waiting for Instagram to finish processing the media")
+        await _wait_for_container(creation_id, ig_token)
 
     result = await publish_instagram_container(ig_user_id, ig_token, creation_id)
     return result.get("id", "")
 
 
-async def _wait_for_container(creation_id: str, ig_token: str) -> None:
-    for _ in range(INSTAGRAM_CONTAINER_MAX_POLLS):
+async def _wait_for_container(
+    creation_id: str,
+    ig_token: str,
+    max_polls: int = INSTAGRAM_CONTAINER_MAX_POLLS,
+    interval: float = INSTAGRAM_CONTAINER_POLL_INTERVAL_SECONDS,
+) -> None:
+    for _ in range(max_polls):
         status_code = await get_container_status(creation_id, ig_token)
         if status_code == "FINISHED":
             return
         if status_code in ("ERROR", "EXPIRED"):
             raise FacebookAPIError(f"Instagram media processing failed ({status_code})")
-        await asyncio.sleep(INSTAGRAM_CONTAINER_POLL_INTERVAL_SECONDS)
-    raise FacebookAPIError("Timed out waiting for Instagram to finish processing the media")
+        await asyncio.sleep(interval)
+    raise FacebookAPIError(
+        "Timed out waiting for Instagram to finish processing the media", creation_id=creation_id
+    )
 
 
 async def publish_carousel_to_instagram(

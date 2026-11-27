@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { deletePost, listPosts, parseApiDate, type Post, type PostStatus } from '../api/client'
+import { deletePost, listPosts, retryPost, parseApiDate, type Post, type PostStatus } from '../api/client'
 
 const STATUS_STYLES: Record<PostStatus, string> = {
   generating_video: 'bg-purple-100 text-purple-800',
@@ -25,6 +25,7 @@ export default function DashboardPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState<string | null>(null)
 
   const load = async (targetPage: number) => {
     try {
@@ -53,6 +54,18 @@ export default function DashboardPage() {
     if (!confirm('Delete this post?')) return
     await deletePost(id)
     load(page)
+  }
+
+  const onRetry = async (id: string) => {
+    setRetrying(id)
+    try {
+      await retryPost(id)
+      await load(page)
+    } catch (err: any) {
+      alert(err?.response?.data?.detail ?? 'Failed to retry post')
+    } finally {
+      setRetrying(null)
+    }
   }
 
   return (
@@ -137,6 +150,15 @@ export default function DashboardPage() {
               {post.status}
             </span>
             <div className="flex flex-none gap-3 text-sm">
+              {post.status === 'failed' && (
+                <button
+                  onClick={() => onRetry(post.id)}
+                  disabled={retrying === post.id}
+                  className="font-medium text-amber-700 hover:underline disabled:opacity-50"
+                >
+                  {retrying === post.id ? 'Retrying…' : 'Retry'}
+                </button>
+              )}
               <Link to={`/posts/${post.id}/preview`} className="text-gray-600 hover:underline">
                 Preview
               </Link>

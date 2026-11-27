@@ -413,6 +413,12 @@ export async function deletePost(id: string): Promise<void> {
   await api.delete(`/posts/${id}`)
 }
 
+// Re-queues a post that failed to publish so it goes out right away.
+export async function retryPost(id: string): Promise<Post> {
+  const res = await api.post<Post>(`/posts/${id}/retry`)
+  return res.data
+}
+
 // Confirms a ready reel draft (generated video attached, previewed by the
 // user) into the normal scheduled/publish pipeline.
 export async function scheduleDraftPost(id: string, scheduledAtIso: string): Promise<Post> {

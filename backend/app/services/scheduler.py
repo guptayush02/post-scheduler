@@ -102,9 +102,13 @@ async def _publish_to_instagram(post: ScheduledPost, account: SocialAccount) -> 
             _caption_for_publish(post),
             media_url,
             is_video=post.media_type == MediaType.video,
+            existing_creation_id=post.instagram_container_id,
         )
+        post.instagram_container_id = None
         return media_id, None
     except facebook.FacebookAPIError as exc:
+        if exc.creation_id:
+            post.instagram_container_id = exc.creation_id
         if exc.is_auth_error:
             account.status = ConnectionStatus.needs_reauth
             account.last_error = str(exc)

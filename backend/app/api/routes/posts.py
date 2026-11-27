@@ -364,6 +364,27 @@ async def schedule_draft_post(
     return _post_response(post, account_name)
 
 
+@router.post("/{post_id}/retry", response_model=PostResponse)
+async def retry_failed_post(post_id: str, current_user: User = Depends(get_current_user)):
+    """Puts a post that failed to publish back in the queue to go out right
+    away - the scheduler picks it up on its next pass (within a minute)."""
+    post = await _get_owned_post(post_id, current_user)
+
+    if post.status != PostStatus.failed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only posts that failed to publish can be retried",
+        )
+
+    now = datetime.now(timezone.utc)
+    post.status = PostStatus.scheduled
+    post.scheduled_at = now
+    post.error_message = None
+    post.updated_at = now
+    await post.save()
+    return _post_response(post, await _account_name(post))
+
+
 @router.post("/{post_id}/regenerate", response_model=PostResponse)
 async def regenerate_reel(
     post_id: str,

@@ -124,6 +124,9 @@ class ScheduledPost(Document):
     error_message: str | None = None
     instagram_post_id: str | None = None
     instagram_error: str | None = None
+    # Instagram media container left over from a timed-out attempt; a retry
+    # publishes it instead of uploading the video again.
+    instagram_container_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
