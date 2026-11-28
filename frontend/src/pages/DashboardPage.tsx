@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { deletePost, listPosts, retryPost, parseApiDate, type Post, type PostStatus } from '../api/client'
+import { deletePost, listPosts, retryPost, parseApiDate, type Post, type PostKind, type PostStatus } from '../api/client'
 
 const STATUS_STYLES: Record<PostStatus, string> = {
   generating_video: 'bg-purple-100 text-purple-800',
@@ -14,6 +14,13 @@ const STATUS_STYLES: Record<PostStatus, string> = {
 
 const PAGE_SIZE = 10
 
+const KIND_TABS: { value: PostKind | null; label: string }[] = [
+  { value: null, label: 'All' },
+  { value: 'reel', label: 'Reels' },
+  { value: 'image', label: 'Images' },
+  { value: 'text', label: 'Text' },
+]
+
 function formatDateTime(iso: string | null): string {
   return iso ? parseApiDate(iso).toLocaleString() : 'Not scheduled yet'
 }
@@ -26,10 +33,23 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState<string | null>(null)
+  const [kind, setKind] = useState<PostKind | null>(null)
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('') // search, debounced
+
+  useEffect(() => {
+    const id = setTimeout(() => setQuery(search), 300)
+    return () => clearTimeout(id)
+  }, [search])
+
+  // A new filter or search starts again from the first page.
+  useEffect(() => {
+    setPage(1)
+  }, [kind, query])
 
   const load = async (targetPage: number) => {
     try {
-      const result = await listPosts(targetPage, PAGE_SIZE)
+      const result = await listPosts(targetPage, PAGE_SIZE, { kind: kind ?? undefined, q: query })
       setPosts(result.items)
       setTotalPages(result.total_pages)
       setTotal(result.total)
@@ -48,7 +68,7 @@ export default function DashboardPage() {
     load(page)
     const interval = setInterval(() => load(page), 15000)
     return () => clearInterval(interval)
-  }, [page])
+  }, [page, kind, query])
 
   const onDelete = async (id: string) => {
     if (!confirm('Delete this post?')) return
@@ -80,10 +100,39 @@ export default function DashboardPage() {
         </Link>
       </div>
 
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-1 rounded-lg bg-gray-100 p-1 text-sm">
+          {KIND_TABS.map((tab) => (
+            <button
+              key={tab.label}
+              onClick={() => setKind(tab.value)}
+              className={`rounded-md px-3 py-1.5 font-medium ${
+                kind === tab.value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative sm:w-72">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search captions…"
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+
       {loading && <p className="mt-6 text-sm text-gray-500">Loading...</p>}
       {error && <p className="mt-6 text-sm text-red-600">{error}</p>}
 
-      {!loading && posts.length === 0 && (
+      {!loading && posts.length === 0 && (kind || query.trim()) && (
+        <p className="mt-6 text-sm text-gray-500">No posts match this filter.</p>
+      )}
+
+      {!loading && posts.length === 0 && !kind && !query.trim() && (
         <p className="mt-6 text-sm text-gray-500">
           No posts yet.{' '}
           <Link to="/compose" className="text-indigo-600 hover:underline">

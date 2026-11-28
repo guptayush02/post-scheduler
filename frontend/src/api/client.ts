@@ -333,8 +333,17 @@ export interface PaginatedPosts {
   total_pages: number
 }
 
-export async function listPosts(page = 1, pageSize = 10): Promise<PaginatedPosts> {
-  const res = await api.get<PaginatedPosts>('/posts', { params: { page, page_size: pageSize } })
+export type PostKind = 'reel' | 'image' | 'text'
+
+export async function listPosts(
+  page = 1,
+  pageSize = 10,
+  filters: { kind?: PostKind; q?: string } = {},
+): Promise<PaginatedPosts> {
+  const params: Record<string, string | number> = { page, page_size: pageSize }
+  if (filters.kind) params.kind = filters.kind
+  if (filters.q?.trim()) params.q = filters.q.trim()
+  const res = await api.get<PaginatedPosts>('/posts', { params })
   return res.data
 }
 

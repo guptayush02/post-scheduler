@@ -3,6 +3,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -805,16 +806,28 @@ async def ai_edit_reel(
 @router.get("", response_model=PaginatedPosts)
 async def list_posts(
     status_filter: PostStatus | None = None,
+    kind: Literal["reel", "image", "text"] | None = None,
+    q: str | None = None,
     page: int = 1,
     page_size: int = 10,
     current_user: User = Depends(get_current_user),
 ):
+    """kind: reel = video posts, image = single photo or carousel, text = no media.
+    q: case-insensitive search in the caption."""
     page = max(page, 1)
     page_size = max(1, min(page_size, 100))
 
     query = ScheduledPost.find(ScheduledPost.user_id == current_user.id)
     if status_filter is not None:
         query = query.find(ScheduledPost.status == status_filter)
+    if kind == "reel":
+        query = query.find(ScheduledPost.media_type == MediaType.video)
+    elif kind == "image":
+        query = query.find(ScheduledPost.media_type == MediaType.image)
+    elif kind == "text":
+        query = query.find({"media_type": None})
+    if q and q.strip():
+        query = query.find({"caption": {"$regex": re.escape(q.strip()[:200]), "$options": "i"}})
 
     total = await query.count()
     total_pages = max(1, (total + page_size - 1) // page_size)
